@@ -13,6 +13,7 @@ A semi-automatic tool for web verification.
 | 证监会失信查询 | [neris.csrc.gov.cn/shixinchaxun](https://neris.csrc.gov.cn/shixinchaxun/) |  |
 | 财政部 | [search.mof.gov.cn/was5/web/search](https://search.mof.gov.cn/was5/web/search) |  |
 | 上海证券交易所 | [www.sse.com.cn/home/search/index.shtml](https://www.sse.com.cn/home/search/index.shtml) |  |
+| 上交所债券信息网 | [bond.sse.com.cn/home/](https://bond.sse.com.cn/home/) | 每行一个债券简称或六位代码，打印对应的债券信息页 |
 | 中国证券投资基金业协会【名录】 | [公募基金管理人名录](https://www.amac.org.cn/fwdt/wyc/jgcprycx/jgcx/gmjjglrml/) | 机构名称 |
 | 中国证券投资基金业协会【检索】 | [全站搜索](https://www.amac.org.cn/index/qzss/) |  |
 | 深圳证券交易所 | [全站检索](https://www.szse.cn/application/search/index.html) |  |
