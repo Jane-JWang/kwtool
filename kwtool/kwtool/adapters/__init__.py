@@ -25,6 +25,7 @@ from kwtool.adapters.prosecutor_regional import RegionalProcuratorateAdapter
 from kwtool.adapters.samr_regional import RegionalSamrAdapter
 from kwtool.adapters.guangdong_regional import GUANGDONG_ADAPTERS
 from kwtool.adapters.sse import SseAdapter
+from kwtool.adapters.sse_bond import SseBondAdapter
 from kwtool.adapters.amac_roster import AmacRosterAdapter
 from kwtool.adapters.securities_search import AmacSearchAdapter, SzseAdapter, BseAdapter
 from kwtool.adapters.zxgk import ShixinAdapter, ZhixingAdapter
@@ -36,7 +37,7 @@ def registered_adapters() -> dict[str, SiteAdapter]:
     """Register code-defined site adapters here."""
     adapters: tuple[SiteAdapter, ...] = (
         GsxtAdapter(), CreditChinaAdapter(), CsrcAdapter(), NfraAdapter(), CfwsAdapter(),
-        NerisAdapter(), MofAdapter(), SseAdapter(), AmacRosterAdapter(), AmacSearchAdapter(),
+        NerisAdapter(), MofAdapter(), SseAdapter(), SseBondAdapter(), AmacRosterAdapter(), AmacSearchAdapter(),
         SzseAdapter(), BseAdapter(), BaiduAdapter(),
         ShixinAdapter(), ZhixingAdapter(), WenshuAdapter(), RmfyalkAdapter(), MeeAdapter(),
         MemAdapter(), SamrAdapter(), NdrcAdapter(), StaAdapter(),
