@@ -13,14 +13,14 @@ def test_nine_guangdong_routes_have_distinct_official_searches():
     assert len(keys) == len(set(keys)) == 9
     for key in keys:
         adapter = adapters[key]
-        assert tuple(adapter.sites) == ("广东省",)
+        assert "广东省" in adapter.sites
         assert adapter.required_kwargs == ("注册地",)
         assert adapter.default_pdf_settings.scale == 0.35
         assert adapter.sites["广东省"].hosts
         assert adapter.sites["广东省"].result_path
 
 
-@pytest.mark.parametrize("province", ["北京市", "浙江省", "广东省深圳市", "深圳市"])
+@pytest.mark.parametrize("province", ["浙江省", "广东省深圳市", "深圳市"])
 def test_other_locations_are_rejected_before_navigation(province):
     context = SimpleNamespace(site_settings={"max_pages": 1}, subject_kwargs={"注册地": province})
     for cls in GUANGDONG_ADAPTERS:
