@@ -23,7 +23,7 @@ def test_beijing_searches_use_their_official_scope(key, host, code):
     assert adapter.default_pdf_settings.scale == 0.35
 
 
-def test_beijing_government_rejects_other_registration_before_navigation():
-    context = SimpleNamespace(site_settings={"max_pages": 1}, subject_kwargs={"注册地": "广东省"})
+def test_beijing_government_rejects_unconfigured_registration_before_navigation():
+    context = SimpleNamespace(site_settings={"max_pages": 1}, subject_kwargs={"注册地": "福建省"})
     with pytest.raises(ValueError):
         registered_adapters()["regional_government"].run_one(context, "中信证券")

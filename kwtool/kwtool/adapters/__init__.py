@@ -25,6 +25,7 @@ from kwtool.adapters.prosecutor_regional import RegionalProcuratorateAdapter
 from kwtool.adapters.samr_regional import RegionalSamrAdapter
 from kwtool.adapters.guangdong_regional import GUANGDONG_ADAPTERS
 from kwtool.adapters.beijing_regional import RegionalGovernmentAdapter
+import kwtool.adapters.expanded_regional  # noqa: F401 - installs branch profiles
 from kwtool.adapters.sse import SseAdapter
 from kwtool.adapters.sse_bond import SseBondAdapter
 from kwtool.adapters.amac_roster import AmacRosterAdapter

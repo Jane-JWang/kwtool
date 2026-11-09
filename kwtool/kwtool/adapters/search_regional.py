@@ -17,8 +17,8 @@ from kwtool.models import FieldSpec, PdfSettings
 from kwtool.output import save_pdf_bytes
 
 
-PROVINCES = ("广东省", "浙江省", "北京市", "上海市")
-ALIASES = dict(zip(("广东", "浙江", "北京", "上海"), PROVINCES))
+PROVINCES = ("广东省", "浙江省", "北京市", "上海市", "深圳市")
+ALIASES = dict(zip(("广东", "浙江", "北京", "上海", "深圳"), PROVINCES))
 
 
 @dataclass(frozen=True)
@@ -112,7 +112,7 @@ class _RegionalAdapter(SiteAdapter):
         max_pages = int(raw_pages)
         province = resolve_province(context.subject_kwargs.get("注册地", ""))
         if province not in self.sites:
-            raise ValueError(f"{self.display_name}目前仅支持：{'、'.join(self.sites)}")
+            raise ValueError(f"{self.display_name}目前仅支持：{'、'.join(self.sites)}；{province}没有已核实的对应站点")
         site = self.sites[province]
         pager = self.pagers[province]
         context.check_stop()

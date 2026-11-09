@@ -18,7 +18,7 @@ RESULT_PATHS = {
     "regional_court": ("/search/local/208001", "/jrobot/search.do", "/article/essearch.shtml", "/shfy/web/search_zh.jsp"),
     "regional_ccdi": ("/search/all/204001", "/allsearch/", "/was5/web/search", "/TrueCMS/searchController/getResult.do"),
     "regional_procuratorate": ("/search/search.shtml", "/jcms/jcms_files/jcms1/web1/site/module/sitesearch/index.jsp", "/search.htm", "/shjcysearch.jspx"),
-    "regional_samr": ("/search/all/144", "/api-gateway/jpaas-jsearch-web-server/search", "/so/s", "/kbym/"),
+    "regional_samr": ("/search/all/144", "/api-gateway/jpaas-jsearch-web-server/search", "/so/s", "/kbym/", "/search/"),
 }
 
 
@@ -111,7 +111,7 @@ def context_for(tmp_path, monkeypatch, key, province, *, body="共找到 0 条�
     return adapter, run, printed
 
 
-@pytest.mark.parametrize("key,province", [(key, p) for key in SITES for p in PROVINCES])
+@pytest.mark.parametrize("key,province", [(key, p) for key in SITES for p in SITES[key]])
 def test_all_sixteen_routes_search_name_and_export_results(tmp_path, monkeypatch, key, province):
     adapter, run, printed = context_for(tmp_path, monkeypatch, key, province)
     assert adapter.required_kwargs == ("注册地",)
@@ -132,6 +132,7 @@ def test_all_sixteen_routes_search_name_and_export_results(tmp_path, monkeypatch
 
 @pytest.mark.parametrize("value,expected", [(p, p) for p in PROVINCES] + [
     ("广东", "广东省"), ("浙江", "浙江省"), (" 北京 ", "北京市"), ("上海", "上海市"),
+    ("深圳", "深圳市"),
 ])
 def test_registration_syntax_and_aliases(value, expected):
     name, kwargs = parse_subject(f"{SUBJECT}[注册地:{value}]")
@@ -203,6 +204,23 @@ def test_shanghai_court_uses_full_search_page_and_native_gbk_form():
 
 def test_shanghai_market_query_in_hash_route():
     assert query_matches("https://scjgj.sh.gov.cn/kbym/#search/query=" + SUBJECT, ("query",), SUBJECT)
+
+
+def test_government_searches_keep_their_own_scope():
+    adapter = registered_adapters()["regional_government"]
+    guangdong = adapter.sites["广东省"].start_url(SUBJECT)
+    shanghai = adapter.sites["上海市"].start_url(SUBJECT)
+    assert "/search/mall/2?" in guangdong
+    assert query_matches(guangdong, ("keywords",), SUBJECT)
+    shenzhen = adapter.sites["深圳市"].start_url(SUBJECT)
+    assert "/search/all/755001?" in shenzhen
+    assert query_matches(shenzhen, ("keywords",), SUBJECT)
+    assert "siteId=www.shanghai.gov.cn" in shanghai
+    assert query_matches(shanghai, ("text",), SUBJECT)
+    assert adapter._query_proven(SimpleNamespace(url=shanghai), "上海市", SUBJECT, True)
+    assert not adapter._query_proven(
+        SimpleNamespace(url="https://search.sh.gov.cn/search?text=" + SUBJECT),
+        "上海市", SUBJECT, True)
 
 
 def test_waits_for_inflight_results_request_before_printing(tmp_path, monkeypatch):
