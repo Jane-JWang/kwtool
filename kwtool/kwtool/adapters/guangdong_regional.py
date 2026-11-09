@@ -38,7 +38,7 @@ class _GuangdongAdapter(_RegionalAdapter):
 
     def _results_complete(self, scope, province, subject, body):
         if self.key == "regional_tax" and province == "浙江省":
-            return ("抱歉，在所有分类下均未找到相关的信息" in body
+            return (scope.locator(".ui-noresult-box:visible").count() > 0
                     or "根据相关法律法规和政策，搜索结果未予显示" in body
                     or bool(result_signature(scope, self.pagers[province])))
         if self.key == "regional_tax" and province == "上海市":
@@ -149,6 +149,21 @@ class RegionalTaxAdapter(_GuangdongAdapter):
                  ("guangdong.chinatax.gov.cn",), r"/search5/html/searchResult\.html", "searchWord",
                  params=(("siteCode", "bm29190001"),))
     pager = Pager(".wordGuide", ".pagination")
+
+    def _prepare_search(self, context, page, frame, province):
+        if province == "上海市":
+            # The bureau's own search links pass this flag to the WAS5 service.
+            # Without it, UTF-8 form text is displayed as mojibake.
+            frame.locator("#jiansuo").evaluate("""form => {
+                let input = form.querySelector('input[name="AppServerEncoding"]');
+                if (!input) {
+                    input = document.createElement('input');
+                    input.type = 'hidden';
+                    input.name = 'AppServerEncoding';
+                    form.appendChild(input);
+                }
+                input.value = 'utf8';
+            }""")
 
 
 class RegionalCsrcAdapter(_GuangdongAdapter):

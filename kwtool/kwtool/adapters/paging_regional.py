@@ -37,7 +37,7 @@ def next_control(scope, pager: Pager, number: int):
             title = control.get_attribute("title") or control.get_attribute("aria-label") or ""
             if label == str(number):
                 choices.append((2, control))
-            elif pager.load_more and "查看更多" in label:
+            elif pager.load_more and ("查看更多" in label or "加载更多" in label):
                 choices.append((1, control))
             elif not pager.numbered_only and (re.fullmatch(r"[\[【]?\s*(?:下\s*一?\s*页|next|»|›|>)\s*[\]】]?", label, re.I) or "下一页" in title):
                 choices.append((1, control))

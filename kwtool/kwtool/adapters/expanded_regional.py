@@ -116,7 +116,7 @@ RegionalTaxAdapter.sites["浙江省"] = _site(
     ("zhejiang.chinatax.gov.cn",), r"/searchfront/search\.do", "q",
     params=(("tpl", "1"), ("websiteid", "330100000000000")))
 RegionalTaxAdapter.pagers["浙江省"] = Pager(
-    ".search-result-item, .result-list li", ".pagination, .page")
+    ".con_left .jcse-result-box", ".con_left .uploadmore", load_more=True)
 
 # Shanghai's tax bureau uses the WAS5 search form on its homepage.
 RegionalTaxAdapter.sites["上海市"] = _site(
