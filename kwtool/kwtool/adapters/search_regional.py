@@ -35,6 +35,7 @@ class RegionalSite:
     direct_query: str = ""
     encoding: str = "utf-8"
     empty_markers: tuple[str, ...] = ()
+    scope_label: str = ""
 
     def start_url(self, subject: str) -> str:
         if not self.direct_query:
@@ -87,6 +88,51 @@ class _RegionalAdapter(SiteAdapter):
 
     def _query_proven(self, scope, province, subject, proven):
         return proven
+
+    @staticmethod
+    def _search_box(page, subject):
+        try:
+            for field in page.locator("input").all():
+                if field.is_visible() and field.input_value() == subject:
+                    box = field.bounding_box()
+                    if box and box["width"] >= 200:
+                        return box
+        except PlaywrightError:
+            pass
+        return None
+
+    def _scope_selected(self, page, site, subject):
+        if not site.scope_label:
+            return True
+        search_box = self._search_box(page, subject)
+        if search_box is None:
+            return False
+        center_y = search_box["y"] + search_box["height"] / 2
+        for label in page.get_by_text(site.scope_label, exact=True).all():
+            if label.is_visible():
+                box = label.bounding_box()
+                if (box and box["x"] < search_box["x"]
+                        and abs(box["y"] + box["height"] / 2 - center_y) < 80):
+                    return True
+        return False
+
+    def _select_scope(self, context, page, site, subject):
+        if not site.scope_label:
+            return
+        context.wait_until(lambda: self._search_box(page, subject) is not None,
+                           f"等待{site.name}搜索框加载", timeout_seconds=30)
+        if self._scope_selected(page, site, subject):
+            return
+        search_box = self._search_box(page, subject)
+        if search_box is None:
+            raise RuntimeError(f"{site.name}搜索框未显示检索词，无法选择站点")
+        # On the Shanghai search page the site picker sits just left of the
+        # main search input. Its position changes when a site name is shown.
+        page.mouse.click(search_box["x"] - 25, search_box["y"] + search_box["height"] / 2)
+        page.locator("#siteModal").get_by_text(site.scope_label, exact=True).first.click(timeout=10000)
+        context.wait_until(
+            lambda: self._scope_selected(page, site, subject),
+            f"等待上海统一搜索选中{site.scope_label}", timeout_seconds=30)
 
     def _results_complete(self, scope, province, subject, body):
         site = self.sites[province]
@@ -165,6 +211,8 @@ class _RegionalAdapter(SiteAdapter):
             if not _allowed(page.url, site.hosts):
                 raise SiteUnavailable(f"{site.name}跳转至非预期网站：{page.url}")
 
+            self._select_scope(context, page, site, subject)
+
             if not site.direct_query:
                 controls = []
 
@@ -216,6 +264,7 @@ class _RegionalAdapter(SiteAdapter):
                     proven = (query_matches(candidate.url, site.query_keys, subject, site.encoding)
                               or candidate.url.split("?", 1)[0] in submitted_urls)
                     proven = self._query_proven(scope, province, subject, proven)
+                    proven = proven and self._scope_selected(candidate, site, subject)
                     if proven and self._results_complete(scope, province, subject, body):
                         signature, since = stable_results.get(candidate.url, ("", 0.0))
                         if signature != body:

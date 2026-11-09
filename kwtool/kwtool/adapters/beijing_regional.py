@@ -36,7 +36,8 @@ class RegionalGovernmentAdapter(_RegionalAdapter):
         "上海市": RegionalSite(
             "上海市人民政府", "https://search.sh.gov.cn/search",
             ("search.sh.gov.cn",), (), (), r"/search", ("text",),
-            params=(("siteId", "www.shanghai.gov.cn"),), direct_query="text"),
+            params=(("siteId", "www.shanghai.gov.cn"),),
+            direct_query="text", scope_label="上海市政府"),
     }
     pagers = {
         "北京市": BEIJING_PAGER,

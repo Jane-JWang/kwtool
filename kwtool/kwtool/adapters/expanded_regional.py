@@ -76,15 +76,16 @@ SHANGHAI_SEARCH = "https://search.sh.gov.cn/search"
 SHANGHAI_PAGER = RegionalGovernmentAdapter.pagers["上海市"]
 
 
-for adapter, name, host in (
-    (RegionalDevelopmentAdapter, "上海市发展和改革委员会", "fgw.sh.gov.cn"),
-    (RegionalNaturalResourcesAdapter, "上海市规划和自然资源局", "ghzyj.sh.gov.cn"),
-    (RegionalHousingAdapter, "上海市住房和城乡建设管理委员会", "zjw.sh.gov.cn"),
-    (RegionalEnvironmentAdapter, "上海市生态环境局", "sthj.sh.gov.cn"),
+for adapter, name, host, scope_label in (
+    (RegionalDevelopmentAdapter, "上海市发展和改革委员会", "fgw.sh.gov.cn", "市发展改革委"),
+    (RegionalNaturalResourcesAdapter, "上海市规划和自然资源局", "ghzyj.sh.gov.cn", "市规划资源局"),
+    (RegionalHousingAdapter, "上海市住房和城乡建设管理委员会", "zjw.sh.gov.cn", "市住房城乡建设管理委"),
+    (RegionalEnvironmentAdapter, "上海市生态环境局", "sthj.sh.gov.cn", "市生态环境局"),
 ):
     adapter.sites["上海市"] = RegionalSite(
         name, SHANGHAI_SEARCH, ("search.sh.gov.cn",), (), (),
-        r"/search", ("text",), params=(("siteId", host),), direct_query="text")
+        r"/search", ("text",), params=(("siteId", host),),
+        direct_query="text", scope_label=scope_label)
     adapter.pagers["上海市"] = SHANGHAI_PAGER
 
 
