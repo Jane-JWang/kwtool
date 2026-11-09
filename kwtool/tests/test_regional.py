@@ -1,7 +1,7 @@
 from pathlib import Path
 from threading import Event
 from types import SimpleNamespace
-from urllib.parse import urlencode
+from urllib.parse import parse_qs, urlencode, urlparse
 
 import pytest
 
@@ -18,7 +18,7 @@ RESULT_PATHS = {
     "regional_court": ("/search/local/208001", "/jrobot/search.do", "/article/essearch.shtml", "/shfy/web/search_zh.jsp"),
     "regional_ccdi": ("/search/all/204001", "/allsearch/", "/was5/web/search", "/TrueCMS/searchController/getResult.do"),
     "regional_procuratorate": ("/search/search.shtml", "/jcms/jcms_files/jcms1/web1/site/module/sitesearch/index.jsp", "/search.htm", "/shjcysearch.jspx"),
-    "regional_samr": ("/search/all/144", "/api-gateway/jpaas-jsearch-web-server/search", "/so/s", "/kbym/"),
+    "regional_samr": ("/search/all/144", "/api-gateway/jpaas-jsearch-web-server/search", "/so/s", "/kbym/", "/search/"),
 }
 
 
@@ -39,9 +39,10 @@ class Page:
         return SimpleNamespace(status=self.status)
 
     def locator(self, selector):
+        web_id = parse_qs(urlparse(self.url).query).get("webId", [""])[0]
         return SimpleNamespace(inner_text=lambda **kwargs: self.body,
                                fill=self.fill,
-                               count=lambda: 1, input_value=lambda: SUBJECT,
+                               count=lambda: 1, input_value=lambda: web_id if selector == "#webid" else SUBJECT,
                                select_option=lambda value: self.selected.append(value))
 
     def frame(self, name):
@@ -84,7 +85,10 @@ def context_for(tmp_path, monkeypatch, key, province, *, body="共找到 0 条�
     site = SITES[key][province]
     host = site.hosts[-1]
     path = RESULT_PATHS[key][PROVINCES.index(province)]
-    result_url = f"https://{host}{path}?" + urlencode({site.query_keys[0]: SUBJECT}, encoding=site.encoding)
+    query = {site.query_keys[0]: SUBJECT}
+    if key == "regional_samr" and province == "浙江省":
+        query.update(websiteid="330000000000", webId="3397")
+    result_url = f"https://{host}{path}?" + urlencode(query, encoding=site.encoding)
     browser = SimpleNamespace(pages=[], listeners=[], direct=bool(site.direct_query), query_key=site.query_keys[0])
     browser.on = lambda event, callback: browser.listeners.append((event, callback))
     browser.remove_listener = lambda event, callback: browser.listeners.remove((event, callback))
@@ -111,7 +115,7 @@ def context_for(tmp_path, monkeypatch, key, province, *, body="共找到 0 条�
     return adapter, run, printed
 
 
-@pytest.mark.parametrize("key,province", [(key, p) for key in SITES for p in PROVINCES])
+@pytest.mark.parametrize("key,province", [(key, p) for key in SITES for p in SITES[key]])
 def test_all_sixteen_routes_search_name_and_export_results(tmp_path, monkeypatch, key, province):
     adapter, run, printed = context_for(tmp_path, monkeypatch, key, province)
     assert adapter.required_kwargs == ("注册地",)
@@ -132,6 +136,7 @@ def test_all_sixteen_routes_search_name_and_export_results(tmp_path, monkeypatch
 
 @pytest.mark.parametrize("value,expected", [(p, p) for p in PROVINCES] + [
     ("广东", "广东省"), ("浙江", "浙江省"), (" 北京 ", "北京市"), ("上海", "上海市"),
+    ("深圳", "深圳市"),
 ])
 def test_registration_syntax_and_aliases(value, expected):
     name, kwargs = parse_subject(f"{SUBJECT}[注册地:{value}]")
@@ -203,6 +208,23 @@ def test_shanghai_court_uses_full_search_page_and_native_gbk_form():
 
 def test_shanghai_market_query_in_hash_route():
     assert query_matches("https://scjgj.sh.gov.cn/kbym/#search/query=" + SUBJECT, ("query",), SUBJECT)
+
+
+def test_government_searches_keep_their_own_scope():
+    adapter = registered_adapters()["regional_government"]
+    guangdong = adapter.sites["广东省"].start_url(SUBJECT)
+    shanghai = adapter.sites["上海市"].start_url(SUBJECT)
+    assert "/search/mall/2?" in guangdong
+    assert query_matches(guangdong, ("keywords",), SUBJECT)
+    shenzhen = adapter.sites["深圳市"].start_url(SUBJECT)
+    assert "/search/all/755001?" in shenzhen
+    assert query_matches(shenzhen, ("keywords",), SUBJECT)
+    assert "siteId=www.shanghai.gov.cn" in shanghai
+    assert query_matches(shanghai, ("text",), SUBJECT)
+    assert adapter._query_proven(SimpleNamespace(url=shanghai), "上海市", SUBJECT, True)
+    assert not adapter._query_proven(
+        SimpleNamespace(url="https://search.sh.gov.cn/search?text=" + SUBJECT),
+        "上海市", SUBJECT, True)
 
 
 def test_waits_for_inflight_results_request_before_printing(tmp_path, monkeypatch):

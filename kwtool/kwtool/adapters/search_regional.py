@@ -17,8 +17,8 @@ from kwtool.models import FieldSpec, PdfSettings
 from kwtool.output import save_pdf_bytes
 
 
-PROVINCES = ("广东省", "浙江省", "北京市", "上海市")
-ALIASES = dict(zip(("广东", "浙江", "北京", "上海"), PROVINCES))
+PROVINCES = ("广东省", "浙江省", "北京市", "上海市", "深圳市")
+ALIASES = dict(zip(("广东", "浙江", "北京", "上海", "深圳"), PROVINCES))
 
 
 @dataclass(frozen=True)
@@ -35,6 +35,7 @@ class RegionalSite:
     direct_query: str = ""
     encoding: str = "utf-8"
     empty_markers: tuple[str, ...] = ()
+    scope_label: str = ""
 
     def start_url(self, subject: str) -> str:
         if not self.direct_query:
@@ -46,7 +47,8 @@ RESULT_COUNT = re.compile(r"(?:共|找到|检索到|搜索到|约)[\s\S]{0,60}?\
                           r"(?:没有找到|未找到|未检索到|未搜索到|暂无结果|无相关结果|暂无数据|没有相关|"
                           r"暂时没有信息|搜索结果不存在|找不到和您的查询)")
 CHALLENGES = ("请输入验证码", "请完成验证", "请先登录", "安全验证", "访问验证")
-BLOCKED = ("Access Denied", "访问行为存在异常", "502 Bad Gateway", "403 Forbidden", "405- Method Not Allowed")
+BLOCKED = ("Access Denied", "访问行为存在异常", "您的请求可能存在威胁",
+           "502 Bad Gateway", "403 Forbidden", "405- Method Not Allowed")
 
 
 def resolve_province(value: str) -> str:
@@ -87,11 +89,67 @@ class _RegionalAdapter(SiteAdapter):
     def _query_proven(self, scope, province, subject, proven):
         return proven
 
+    @staticmethod
+    def _search_box(page, subject):
+        try:
+            for field in page.locator("input").all():
+                if field.is_visible() and field.input_value() == subject:
+                    box = field.bounding_box()
+                    if box and box["width"] >= 200:
+                        return box
+        except PlaywrightError:
+            pass
+        return None
+
+    def _scope_selected(self, page, site, subject):
+        if not site.scope_label:
+            return True
+        search_box = self._search_box(page, subject)
+        if search_box is None:
+            return False
+        center_y = search_box["y"] + search_box["height"] / 2
+        for label in page.get_by_text(site.scope_label, exact=True).all():
+            if label.is_visible():
+                box = label.bounding_box()
+                if (box and box["x"] < search_box["x"]
+                        and abs(box["y"] + box["height"] / 2 - center_y) < 80):
+                    return True
+        return False
+
+    def _select_scope(self, context, page, site, subject):
+        if not site.scope_label:
+            return
+        context.wait_until(lambda: self._search_box(page, subject) is not None,
+                           f"等待{site.name}搜索框加载", timeout_seconds=30)
+        if self._scope_selected(page, site, subject):
+            return
+        search_box = self._search_box(page, subject)
+        if search_box is None:
+            raise RuntimeError(f"{site.name}搜索框未显示检索词，无法选择站点")
+        # On the Shanghai search page the site picker sits just left of the
+        # main search input. Its position changes when a site name is shown.
+        page.mouse.click(search_box["x"] - 25, search_box["y"] + search_box["height"] / 2)
+        page.locator("#siteModal").get_by_text(site.scope_label, exact=True).first.click(timeout=10000)
+        context.wait_until(
+            lambda: self._scope_selected(page, site, subject),
+            f"等待上海统一搜索选中{site.scope_label}", timeout_seconds=30)
+
     def _results_complete(self, scope, province, subject, body):
         site = self.sites[province]
+        pager = self.pagers[province]
+        if pager.load_more:
+            loaded = scope.locator("#results #resultHide")
+            if loaded.count() == 0:
+                return False
+            if result_signature(scope, pager):
+                return True
+            total = scope.locator("#results #total")
+            service_total = scope.locator("#results #totalSize")
+            return (total.count() > 0 and service_total.count() > 0
+                    and total.input_value() == "0" and service_total.input_value() == "0")
         return bool(RESULT_COUNT.search(body)
                     or any(marker in body for marker in site.empty_markers)
-                    or result_signature(scope, self.pagers[province]))
+                    or result_signature(scope, pager))
 
     def _before_print(self, page, province, subject):
         pass
@@ -112,7 +170,7 @@ class _RegionalAdapter(SiteAdapter):
         max_pages = int(raw_pages)
         province = resolve_province(context.subject_kwargs.get("注册地", ""))
         if province not in self.sites:
-            raise ValueError(f"{self.display_name}目前仅支持：{'、'.join(self.sites)}")
+            raise ValueError(f"{self.display_name}目前仅支持：{'、'.join(self.sites)}；{province}没有已核实的对应站点")
         site = self.sites[province]
         pager = self.pagers[province]
         context.check_stop()
@@ -152,6 +210,8 @@ class _RegionalAdapter(SiteAdapter):
                 raise SiteUnavailable(f"{site.name}返回 HTTP {response.status}")
             if not _allowed(page.url, site.hosts):
                 raise SiteUnavailable(f"{site.name}跳转至非预期网站：{page.url}")
+
+            self._select_scope(context, page, site, subject)
 
             if not site.direct_query:
                 controls = []
@@ -204,6 +264,7 @@ class _RegionalAdapter(SiteAdapter):
                     proven = (query_matches(candidate.url, site.query_keys, subject, site.encoding)
                               or candidate.url.split("?", 1)[0] in submitted_urls)
                     proven = self._query_proven(scope, province, subject, proven)
+                    proven = proven and self._scope_selected(candidate, site, subject)
                     if proven and self._results_complete(scope, province, subject, body):
                         signature, since = stable_results.get(candidate.url, ("", 0.0))
                         if signature != body:
@@ -218,9 +279,36 @@ class _RegionalAdapter(SiteAdapter):
 
             context.wait_until(results_ready, f"等待{site.name}检索结果；如出现验证，请在浏览器中完成",
                                timeout_seconds=180, user_action=True)
+            loaded_batches = 1
+            if pager.load_more:
+                def load_more(number: int) -> bool:
+                    scope = self._result_scope(page, province)
+                    previous = result_signature(scope, pager)
+                    stable_results.clear()
+                    if not self._turn_page(context, page, scope, province, number, previous):
+                        return False
+
+                    def expanded() -> bool:
+                        if not results_ready():
+                            return False
+                        return result_signature(self._result_scope(page, province), pager) != previous
+
+                    context.wait_until(expanded, f"等待{site.name}更多结果加载完成",
+                                       timeout_seconds=180, user_action=True)
+                    return True
+
+                # The first click reveals the rest of the already fetched batch.
+                hidden = page.locator("#results #resultHide")
+                if hidden.count() and hidden.input_value() == "true":
+                    load_more(1)
+                for batch in range(2, max_pages + 1):
+                    context.check_stop()
+                    if not load_more(batch):
+                        break
+                    loaded_batches = batch
             pieces: list[bytes] = []
             seen: set[tuple[str, ...]] = set()
-            for number in range(1, max_pages + 1):
+            for number in range(1, 2 if pager.load_more else max_pages + 1):
                 context.check_stop()
                 scope = self._result_scope(page, province)
                 signature = result_signature(scope, pager)
@@ -233,8 +321,11 @@ class _RegionalAdapter(SiteAdapter):
                 page.evaluate("window.scrollTo(0, 0)")
                 context.capture_diagnostic(f"ready-to-print-{number}", page)
                 pieces.append(context.render_pdf(page))
-                context.report_status(f"已打印{site.name}第 {number} 页")
-                if number == max_pages:
+                if pager.load_more:
+                    context.report_status(f"已打印{site.name}前 {loaded_batches} 批结果")
+                else:
+                    context.report_status(f"已打印{site.name}第 {number} 页")
+                if pager.load_more or number == max_pages:
                     break
                 stable_results.clear()
                 if not self._turn_page(context, page, scope, province, number + 1, signature):
@@ -263,7 +354,10 @@ class _RegionalAdapter(SiteAdapter):
             saved = save_pdf_bytes(data, context.pdf_path)
             context.pdf_path = saved
             context.artifacts.append(saved)
-            context.report_status(f"已保存{site.name}前 {len(pieces)} 页检索结果：{saved}")
+            if pager.load_more:
+                context.report_status(f"已保存{site.name}前 {loaded_batches} 批检索结果：{saved}")
+            else:
+                context.report_status(f"已保存{site.name}前 {len(pieces)} 页检索结果：{saved}")
         except TimeoutError as exc:
             context.capture_diagnostic("regional-search-timeout", page)
             raise RuntimeError(f"{site.name}未能确认检索结果，未保存 PDF") from exc

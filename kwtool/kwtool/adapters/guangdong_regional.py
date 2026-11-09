@@ -17,7 +17,10 @@ class _GuangdongAdapter(_RegionalAdapter):
 
     def _result_scope(self, page, province):
         if self.key == "regional_pboc" and parse_qs(urlparse(page.url).query).get("q"):
-            category = page.locator('a[appname="广东省分行"]')
+            branch_name = {"广东省": "广东省分行", "浙江省": "浙江省分行",
+                           "北京市": "北京市分行", "上海市": "上海总部",
+                           "深圳市": "深圳市分行"}[province]
+            category = page.locator(f'a[appname="{branch_name}"]')
             if category.count() and category.is_visible():
                 category.click()
         if self.key != "regional_safe":
@@ -27,14 +30,22 @@ class _GuangdongAdapter(_RegionalAdapter):
             return None
         parsed = urlparse(frame.url)
         params = parse_qs(parsed.query)
-        if parsed.path != "/internet_app/search" or params.get("siteid") != ["guangdong"]:
+        expected = {"广东省": "guangdong", "浙江省": "zhejiang", "北京市": "beijing",
+                    "上海市": "shanghai", "深圳市": "shenzhen"}[province]
+        if parsed.path != "/internet_app/search" or params.get("siteid") != [expected]:
             return None
         return frame
 
     def _results_complete(self, scope, province, subject, body):
+        if self.key == "regional_tax" and province == "浙江省":
+            return (scope.locator(".ui-noresult-box:visible").count() > 0
+                    or "根据相关法律法规和政策，搜索结果未予显示" in body
+                    or bool(result_signature(scope, self.pagers[province])))
+        if self.key == "regional_tax" and province == "上海市":
+            return super()._results_complete(scope, province, subject, body)
         if self.key in ("regional_tax", "regional_csrc"):
             count = re.search(r"相关结果\s*(\d+)\s*个", body)
-            return count is not None and (int(count[1]) == 0 or bool(result_signature(scope, self.pager)))
+            return count is not None and (int(count[1]) == 0 or bool(result_signature(scope, self.pagers[province])))
         if self.key == "regional_pboc":
             return (scope.locator("#q").input_value() == subject
                     and (bool(result_signature(scope, self.pager)) or "无搜索结果" in body))
@@ -49,13 +60,46 @@ class _GuangdongAdapter(_RegionalAdapter):
         return super()._results_complete(scope, province, subject, body)
 
     def _query_proven(self, scope, province, subject, proven):
+        if province == "浙江省" and self.key == "regional_tax":
+            websiteid = parse_qs(urlparse(scope.url).query).get("websiteid")
+            field = scope.locator("#webid")
+            return (proven and websiteid == ["330100000000000"]
+                    and field.count() > 0 and field.input_value() == "330100000000000"
+                    and "国家税务总局浙江省税务局" in (field.get_attribute("data-fatherwesite") or ""))
+        if province == "浙江省" and self.key in {
+            "regional_development", "regional_natural_resources",
+            "regional_housing", "regional_environment",
+        }:
+            expected = dict(self.sites[province].params).get("webId")
+            query = parse_qs(urlparse(scope.url).query)
+            webid = scope.locator("#webid")
+            return (proven and query.get("websiteid") == ["330000000000"]
+                    and query.get("webId") == [expected]
+                    and webid.count() > 0 and webid.input_value() == expected)
+        if province == "上海市" and self.key in {
+            "regional_development", "regional_natural_resources",
+            "regional_housing", "regional_environment",
+        }:
+            expected = dict(self.sites[province].params).get("siteId")
+            return (proven and parse_qs(urlparse(scope.url).query).get("siteId")
+                    == [expected])
+        if province == "北京市" and self.key == "regional_environment":
+            return (proven and parse_qs(urlparse(scope.url).query).get("sourceCode")
+                    == ["1100000122"])
         if self.key == "regional_pboc":
             links = scope.locator(".news-style1:visible h3 a[href]").evaluate_all(
                 "es => es.map(e => e.href)")
+            branch_name, branch_host = {
+                "广东省": ("广东省分行", "guangzhou.pbc.gov.cn"),
+                "浙江省": ("浙江省分行", "hangzhou.pbc.gov.cn"),
+                "北京市": ("北京市分行", "beijing.pbc.gov.cn"),
+                "上海市": ("上海总部", "shanghai.pbc.gov.cn"),
+                "深圳市": ("深圳市分行", "shenzhen.pbc.gov.cn"),
+            }[province]
             return (scope.locator("#q").input_value() == subject
                     and not parse_qs(urlparse(scope.url).query).get("q")
-                    and scope.locator('a[appname="广东省分行"].active').count() > 0
-                    and all(urlparse(link).hostname == "guangzhou.pbc.gov.cn" for link in links))
+                    and scope.locator(f'a[appname="{branch_name}"].active').count() > 0
+                    and all(urlparse(link).hostname == branch_host for link in links))
         return proven
 
 
@@ -106,6 +150,21 @@ class RegionalTaxAdapter(_GuangdongAdapter):
                  params=(("siteCode", "bm29190001"),))
     pager = Pager(".wordGuide", ".pagination")
 
+    def _prepare_search(self, context, page, frame, province):
+        if province == "上海市":
+            # The bureau's own search links pass this flag to the WAS5 service.
+            # Without it, UTF-8 form text is displayed as mojibake.
+            frame.locator("#jiansuo").evaluate("""form => {
+                let input = form.querySelector('input[name="AppServerEncoding"]');
+                if (!input) {
+                    input = document.createElement('input');
+                    input.type = 'hidden';
+                    input.name = 'AppServerEncoding';
+                    form.appendChild(input);
+                }
+                input.value = 'utf8';
+            }""")
+
 
 class RegionalCsrcAdapter(_GuangdongAdapter):
     key = "regional_csrc"
@@ -152,3 +211,18 @@ GUANGDONG_ADAPTERS = (
 for _adapter in GUANGDONG_ADAPTERS:
     _adapter.sites = {"广东省": _adapter.site}
     _adapter.pagers = {"广东省": _adapter.pager}
+
+# Shenzhen's development commission has its own entry in Guangdong's
+# official search index. Do not reuse the provincial commission's scope.
+RegionalDevelopmentAdapter.sites["深圳市"] = _site(
+    "深圳市发展和改革委员会", "https://search.gd.gov.cn/search/mall/755529",
+    ("search.gd.gov.cn",), r"/search/mall/755529", "keywords")
+RegionalDevelopmentAdapter.pagers["深圳市"] = RegionalDevelopmentAdapter.pager
+RegionalNaturalResourcesAdapter.sites["深圳市"] = _site(
+    "深圳市规划和自然资源局", "https://search.gd.gov.cn/search/mall/755016",
+    ("search.gd.gov.cn",), r"/search/mall/755016", "keywords")
+RegionalNaturalResourcesAdapter.pagers["深圳市"] = RegionalNaturalResourcesAdapter.pager
+RegionalHousingAdapter.sites["深圳市"] = _site(
+    "深圳市住房和建设局", "https://search.gd.gov.cn/search/mall/755029",
+    ("search.gd.gov.cn",), r"/search/mall/755029", "keywords")
+RegionalHousingAdapter.pagers["深圳市"] = RegionalHousingAdapter.pager

@@ -1,4 +1,6 @@
 """Provincial profiles for regional_samr."""
+from urllib.parse import parse_qs, urlparse
+
 from kwtool.adapters.search_regional import RegionalSite, _RegionalAdapter
 from kwtool.adapters.paging_regional import Pager
 
@@ -30,3 +32,12 @@ class RegionalSamrAdapter(_RegionalAdapter):
         '北京市': Pager(".search-result-header", ".M-box", numbered_only=True),
         '上海市': Pager(".maya-result-item", ".pagination"),
     }
+
+    def _query_proven(self, scope, province, subject, proven):
+        if province != "浙江省":
+            return proven
+        query = parse_qs(urlparse(scope.url).query)
+        field = scope.locator("#webid")
+        return (proven and query.get("websiteid") == ["330000000000"]
+                and query.get("webId") == ["3397"]
+                and field.count() > 0 and field.input_value() == "3397")
