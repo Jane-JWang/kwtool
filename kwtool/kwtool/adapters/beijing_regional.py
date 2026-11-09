@@ -50,8 +50,11 @@ class RegionalGovernmentAdapter(_RegionalAdapter):
             return (proven and parse_qs(urlparse(scope.url).query).get("siteId")
                     == ["www.shanghai.gov.cn"])
         if province == "浙江省":
-            return (proven and parse_qs(urlparse(scope.url).query).get("websiteid")
-                    == ["330000000000"])
+            query = parse_qs(urlparse(scope.url).query)
+            webid = scope.locator("#webid")
+            return (proven and query.get("websiteid") == ["330000000000"]
+                    and "webId" not in query and webid.count() > 0
+                    and webid.input_value() == "")
         return proven
 
 

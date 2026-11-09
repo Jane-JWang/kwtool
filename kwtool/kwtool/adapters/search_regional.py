@@ -46,7 +46,8 @@ RESULT_COUNT = re.compile(r"(?:共|找到|检索到|搜索到|约)[\s\S]{0,60}?\
                           r"(?:没有找到|未找到|未检索到|未搜索到|暂无结果|无相关结果|暂无数据|没有相关|"
                           r"暂时没有信息|搜索结果不存在|找不到和您的查询)")
 CHALLENGES = ("请输入验证码", "请完成验证", "请先登录", "安全验证", "访问验证")
-BLOCKED = ("Access Denied", "访问行为存在异常", "502 Bad Gateway", "403 Forbidden", "405- Method Not Allowed")
+BLOCKED = ("Access Denied", "访问行为存在异常", "您的请求可能存在威胁",
+           "502 Bad Gateway", "403 Forbidden", "405- Method Not Allowed")
 
 
 def resolve_province(value: str) -> str:

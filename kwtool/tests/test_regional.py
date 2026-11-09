@@ -1,7 +1,7 @@
 from pathlib import Path
 from threading import Event
 from types import SimpleNamespace
-from urllib.parse import urlencode
+from urllib.parse import parse_qs, urlencode, urlparse
 
 import pytest
 
@@ -39,9 +39,10 @@ class Page:
         return SimpleNamespace(status=self.status)
 
     def locator(self, selector):
+        web_id = parse_qs(urlparse(self.url).query).get("webId", [""])[0]
         return SimpleNamespace(inner_text=lambda **kwargs: self.body,
                                fill=self.fill,
-                               count=lambda: 1, input_value=lambda: SUBJECT,
+                               count=lambda: 1, input_value=lambda: web_id if selector == "#webid" else SUBJECT,
                                select_option=lambda value: self.selected.append(value))
 
     def frame(self, name):
@@ -84,7 +85,10 @@ def context_for(tmp_path, monkeypatch, key, province, *, body="共找到 0 条�
     site = SITES[key][province]
     host = site.hosts[-1]
     path = RESULT_PATHS[key][PROVINCES.index(province)]
-    result_url = f"https://{host}{path}?" + urlencode({site.query_keys[0]: SUBJECT}, encoding=site.encoding)
+    query = {site.query_keys[0]: SUBJECT}
+    if key == "regional_samr" and province == "浙江省":
+        query.update(websiteid="330000000000", webId="3397")
+    result_url = f"https://{host}{path}?" + urlencode(query, encoding=site.encoding)
     browser = SimpleNamespace(pages=[], listeners=[], direct=bool(site.direct_query), query_key=site.query_keys[0])
     browser.on = lambda event, callback: browser.listeners.append((event, callback))
     browser.remove_listener = lambda event, callback: browser.listeners.remove((event, callback))

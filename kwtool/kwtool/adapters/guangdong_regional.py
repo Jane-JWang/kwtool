@@ -60,13 +60,22 @@ class _GuangdongAdapter(_RegionalAdapter):
         return super()._results_complete(scope, province, subject, body)
 
     def _query_proven(self, scope, province, subject, proven):
+        if province == "浙江省" and self.key == "regional_tax":
+            websiteid = parse_qs(urlparse(scope.url).query).get("websiteid")
+            field = scope.locator("#webid")
+            return (proven and websiteid == ["330100000000000"]
+                    and field.count() > 0 and field.input_value() == "330100000000000"
+                    and "国家税务总局浙江省税务局" in (field.get_attribute("data-fatherwesite") or ""))
         if province == "浙江省" and self.key in {
             "regional_development", "regional_natural_resources",
             "regional_housing", "regional_environment",
         }:
-            expected = dict(self.sites[province].params).get("websiteid")
-            return (proven and parse_qs(urlparse(scope.url).query).get("websiteid")
-                    == [expected])
+            expected = dict(self.sites[province].params).get("webId")
+            query = parse_qs(urlparse(scope.url).query)
+            webid = scope.locator("#webid")
+            return (proven and query.get("websiteid") == ["330000000000"]
+                    and query.get("webId") == [expected]
+                    and webid.count() > 0 and webid.input_value() == expected)
         if province == "上海市" and self.key in {
             "regional_development", "regional_natural_resources",
             "regional_housing", "regional_environment",

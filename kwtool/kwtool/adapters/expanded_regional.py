@@ -48,24 +48,27 @@ ZHEJIANG_SERVICE = "YcTOd1ftgC5dxzJ8RhCBN"
 ZHEJIANG_PAGER = Pager(".search-results-list__item", "[data-module=pagination]")
 
 
-def _zhejiang_site(name: str, website_id: str) -> RegionalSite:
+def _zhejiang_site(name: str, web_id: str = "") -> RegionalSite:
+    params = (("serviceId", ZHEJIANG_SERVICE), ("websiteid", "330000000000"))
+    if web_id:
+        params += (("webId", web_id),)
     return RegionalSite(
         name, ZHEJIANG_SEARCH, ("search.zj.gov.cn",), (), (),
         r"/api-gateway/jpaas-jsearch-web-server/search", ("q",),
-        params=(("serviceId", ZHEJIANG_SERVICE), ("websiteid", website_id)),
+        params=params,
         direct_query="q")
 
 
-# Website IDs come from SiteIDCode on the agencies' own official homepages;
-# the search service and serviceId come from the provincial government's form.
-for adapter, name, website_id in (
-    (RegionalGovernmentAdapter, "浙江省人民政府", "330000000000"),
-    (RegionalDevelopmentAdapter, "浙江省发展和改革委员会", "3300000020"),
-    (RegionalNaturalResourcesAdapter, "浙江省自然资源厅", "3300000024"),
-    (RegionalHousingAdapter, "浙江省住房和城乡建设厅", "3300000025"),
-    (RegionalEnvironmentAdapter, "浙江省生态环境厅", "3300000003"),
+# These webId values are copied from each agency's own search form. SiteIDCode
+# is only a homepage identifier and does not scope the provincial search.
+for adapter, name, web_id in (
+    (RegionalGovernmentAdapter, "浙江省人民政府", ""),
+    (RegionalDevelopmentAdapter, "浙江省发展和改革委员会", "3185"),
+    (RegionalNaturalResourcesAdapter, "浙江省自然资源厅", "1568"),
+    (RegionalHousingAdapter, "浙江省住房和城乡建设厅", "3162"),
+    (RegionalEnvironmentAdapter, "浙江省生态环境厅", "1756"),
 ):
-    adapter.sites["浙江省"] = _zhejiang_site(name, website_id)
+    adapter.sites["浙江省"] = _zhejiang_site(name, web_id)
     adapter.pagers["浙江省"] = ZHEJIANG_PAGER
 
 
