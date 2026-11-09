@@ -118,7 +118,7 @@ RegionalTaxAdapter.pagers["浙江省"] = Pager(
 RegionalTaxAdapter.sites["上海市"] = _site(
     "国家税务总局上海市税务局", "https://shanghai.chinatax.gov.cn/",
     ("shanghai.chinatax.gov.cn",), r"/was5/web/search", "searchword",
-    inputs=("#pc_head_search",), buttons=("#jiansuo input[type=submit]",),
+    inputs=("#pc_head_search",), buttons=("#search .button",),
     direct=False)
 RegionalTaxAdapter.pagers["上海市"] = RegionalTaxAdapter.pager
 

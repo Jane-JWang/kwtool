@@ -42,7 +42,7 @@ class RegionalGovernmentAdapter(_RegionalAdapter):
         "北京市": BEIJING_PAGER,
         "广东省": Pager("#list-body .list-item, .list-body .list-item", "#page-list, .page-list"),
         "深圳市": Pager("#list-body .list-item, .list-body .list-item", "#page-list, .page-list"),
-        "上海市": Pager(".search-result-item, .search-list li", ".pagination, .page"),
+        "上海市": Pager("#results .result-elm", "#searchMoreDiv", load_more=True),
     }
 
     def _query_proven(self, scope, province, subject, proven):

@@ -89,9 +89,20 @@ class _RegionalAdapter(SiteAdapter):
 
     def _results_complete(self, scope, province, subject, body):
         site = self.sites[province]
+        pager = self.pagers[province]
+        if pager.load_more:
+            loaded = scope.locator("#results #resultHide")
+            if loaded.count() == 0:
+                return False
+            if result_signature(scope, pager):
+                return True
+            total = scope.locator("#results #total")
+            service_total = scope.locator("#results #totalSize")
+            return (total.count() > 0 and service_total.count() > 0
+                    and total.input_value() == "0" and service_total.input_value() == "0")
         return bool(RESULT_COUNT.search(body)
                     or any(marker in body for marker in site.empty_markers)
-                    or result_signature(scope, self.pagers[province]))
+                    or result_signature(scope, pager))
 
     def _before_print(self, page, province, subject):
         pass
@@ -218,9 +229,36 @@ class _RegionalAdapter(SiteAdapter):
 
             context.wait_until(results_ready, f"等待{site.name}检索结果；如出现验证，请在浏览器中完成",
                                timeout_seconds=180, user_action=True)
+            loaded_batches = 1
+            if pager.load_more:
+                def load_more(number: int) -> bool:
+                    scope = self._result_scope(page, province)
+                    previous = result_signature(scope, pager)
+                    stable_results.clear()
+                    if not self._turn_page(context, page, scope, province, number, previous):
+                        return False
+
+                    def expanded() -> bool:
+                        if not results_ready():
+                            return False
+                        return result_signature(self._result_scope(page, province), pager) != previous
+
+                    context.wait_until(expanded, f"等待{site.name}更多结果加载完成",
+                                       timeout_seconds=180, user_action=True)
+                    return True
+
+                # The first click reveals the rest of the already fetched batch.
+                hidden = page.locator("#results #resultHide")
+                if hidden.count() and hidden.input_value() == "true":
+                    load_more(1)
+                for batch in range(2, max_pages + 1):
+                    context.check_stop()
+                    if not load_more(batch):
+                        break
+                    loaded_batches = batch
             pieces: list[bytes] = []
             seen: set[tuple[str, ...]] = set()
-            for number in range(1, max_pages + 1):
+            for number in range(1, 2 if pager.load_more else max_pages + 1):
                 context.check_stop()
                 scope = self._result_scope(page, province)
                 signature = result_signature(scope, pager)
@@ -233,8 +271,11 @@ class _RegionalAdapter(SiteAdapter):
                 page.evaluate("window.scrollTo(0, 0)")
                 context.capture_diagnostic(f"ready-to-print-{number}", page)
                 pieces.append(context.render_pdf(page))
-                context.report_status(f"已打印{site.name}第 {number} 页")
-                if number == max_pages:
+                if pager.load_more:
+                    context.report_status(f"已打印{site.name}前 {loaded_batches} 批结果")
+                else:
+                    context.report_status(f"已打印{site.name}第 {number} 页")
+                if pager.load_more or number == max_pages:
                     break
                 stable_results.clear()
                 if not self._turn_page(context, page, scope, province, number + 1, signature):
@@ -263,7 +304,10 @@ class _RegionalAdapter(SiteAdapter):
             saved = save_pdf_bytes(data, context.pdf_path)
             context.pdf_path = saved
             context.artifacts.append(saved)
-            context.report_status(f"已保存{site.name}前 {len(pieces)} 页检索结果：{saved}")
+            if pager.load_more:
+                context.report_status(f"已保存{site.name}前 {loaded_batches} 批检索结果：{saved}")
+            else:
+                context.report_status(f"已保存{site.name}前 {len(pieces)} 页检索结果：{saved}")
         except TimeoutError as exc:
             context.capture_diagnostic("regional-search-timeout", page)
             raise RuntimeError(f"{site.name}未能确认检索结果，未保存 PDF") from exc
