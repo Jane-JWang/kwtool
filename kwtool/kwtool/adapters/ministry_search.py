@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+import time
 from urllib.parse import parse_qs, urlencode, urlparse
 
 from playwright.sync_api import Error as PlaywrightError
@@ -18,6 +19,8 @@ class _DirectMinistrySearch(SiteAdapter):
     query_key: str
     parameters: tuple[tuple[str, str], ...] = ()
     result_markers: tuple[str, ...]
+    retry_delays_seconds: tuple[int, ...] = ()
+    retry_statuses: tuple[int, ...] = ()
 
     def results_visible(self, context: RunContext, subject: str, body: str) -> bool:
         return any(marker in body for marker in self.result_markers)
@@ -27,10 +30,18 @@ class _DirectMinistrySearch(SiteAdapter):
         query = urlencode((*self.parameters, (self.query_key, subject)))
         url = f"https://{self.host}{self.path}?{query}"
         context.report_status(f"正在检索{self.display_name}：{subject}")
-        try:
-            response = context.page.goto(url, wait_until="domcontentloaded", timeout=60000)
-        except PlaywrightError as exc:
-            raise SiteUnavailable(f"无法打开{self.display_name}检索：{exc}") from exc
+        for attempt in range(len(self.retry_delays_seconds) + 1):
+            context.check_stop()
+            try:
+                response = context.page.goto(url, wait_until="domcontentloaded", timeout=60000)
+            except PlaywrightError as exc:
+                raise SiteUnavailable(f"无法打开{self.display_name}检索：{exc}") from exc
+            if (response is None or response.status not in self.retry_statuses
+                    or attempt == len(self.retry_delays_seconds)):
+                break
+            delay = self.retry_delays_seconds[attempt]
+            context.report_status(f"{self.display_name}检索返回 HTTP {response.status}，{delay} 秒后重新访问（第 {attempt + 1} 次重试）")
+            self._wait_before_retry(context, delay)
         if response is not None and response.status >= 400:
             raise SiteUnavailable(f"{self.display_name}检索返回 HTTP {response.status}")
         if not _allowed(context.page.url, (self.host.split(".", 1)[-1],)):
@@ -55,6 +66,16 @@ class _DirectMinistrySearch(SiteAdapter):
         saved = context.save_pdf(context.page)
         context.report_status(f"已保存{self.display_name}检索结果：{saved}")
 
+    @staticmethod
+    def _wait_before_retry(context: RunContext, seconds: int) -> None:
+        deadline = time.monotonic() + seconds
+        while True:
+            context.check_stop()
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return
+            context.page.wait_for_timeout(min(500, max(1, int(remaining * 1000))))
+
 
 class MnrAdapter(_DirectMinistrySearch):
     key = "mnr"
@@ -64,6 +85,8 @@ class MnrAdapter(_DirectMinistrySearch):
     query_key = "searchword"
     parameters = (("channelid", "227454"),)
     result_markers = ("相关结果约", "没有找到和您的查询相匹配的结果")
+    retry_statuses = (504,)
+    retry_delays_seconds = (10, 30, 60)
 
 
 class MohurdAdapter(_DirectMinistrySearch):

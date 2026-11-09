@@ -5,7 +5,7 @@ from urllib.parse import parse_qs, urlparse
 import pytest
 
 from kwtool.adapters import registered_adapters
-from kwtool.adapters.base import RunContext, SiteUnavailable
+from kwtool.adapters.base import RunCancelled, RunContext, SiteUnavailable
 from kwtool.adapters.ministry_search import MnrAdapter, MohurdAdapter, NhcAdapter, SafeAdapter
 
 
@@ -139,4 +139,57 @@ def test_ministry_sites_are_registered_and_http_errors_do_not_print(tmp_path):
     context = context_for(Page("", status=412), tmp_path)
     with pytest.raises(SiteUnavailable, match="HTTP 412"):
         sites["safe"].run_one(context, SUBJECT)
+    assert not context.artifacts
+
+
+class FlakyPage(Page):
+    def __init__(self, statuses):
+        super().__init__("相关结果约 1 条")
+        self.statuses = iter(statuses)
+        self.visited_urls = []
+
+    def goto(self, url, **kwargs):
+        self.visited_urls.append(url)
+        self.status = next(self.statuses)
+        return super().goto(url, **kwargs)
+
+
+def test_mnr_revisits_same_search_after_504_and_prints_recovered_results(tmp_path):
+    adapter = MnrAdapter()
+    page = FlakyPage([504, 504, 200])
+    context = context_for(page, tmp_path)
+    delays = []
+    adapter._wait_before_retry = lambda current, seconds: delays.append(seconds)
+
+    adapter.run_one(context, SUBJECT)
+
+    assert delays == [10, 30]
+    assert len(page.visited_urls) == 3
+    assert len(set(page.visited_urls)) == 1
+    assert context.artifacts == [context.pdf_path]
+
+
+def test_mnr_stops_after_bounded_504_retries_without_printing(tmp_path):
+    adapter = MnrAdapter()
+    page = FlakyPage([504] * 4)
+    context = context_for(page, tmp_path)
+    delays = []
+    adapter._wait_before_retry = lambda current, seconds: delays.append(seconds)
+
+    with pytest.raises(SiteUnavailable, match="HTTP 504"):
+        adapter.run_one(context, SUBJECT)
+
+    assert delays == [10, 30, 60]
+    assert len(page.visited_urls) == 4
+    assert not context.artifacts
+
+
+def test_mnr_retry_wait_can_be_cancelled(tmp_path):
+    adapter = MnrAdapter()
+    page = FlakyPage([504])
+    context = context_for(page, tmp_path)
+    context.stop_event.set()
+
+    with pytest.raises(RunCancelled):
+        adapter._wait_before_retry(context, 10)
     assert not context.artifacts
