@@ -61,7 +61,6 @@ def test_zhejiang_department_rejects_ignored_scope_parameter():
 
 
 @pytest.mark.parametrize("key,label", [
-    ("regional_government", "上海市政府"),
     ("regional_development", "市发展改革委"),
     ("regional_natural_resources", "市规划资源局"),
     ("regional_housing", "市住房城乡建设管理委"),
@@ -132,3 +131,11 @@ def test_shanghai_shared_search_selects_visible_site_scope(key, label):
 
 def assert_ready(ready):
     assert ready()
+
+
+def test_shanghai_government_does_not_open_site_picker():
+    adapter = registered_adapters()["regional_government"]
+    site = adapter.sites["上海市"]
+    assert site.scope_label == ""
+    page = SimpleNamespace(locator=lambda selector: pytest.fail("site picker should stay closed"))
+    adapter._select_scope(None, page, site, "上海浦东发展银行股份有限公司")
