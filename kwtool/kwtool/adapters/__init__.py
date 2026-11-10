@@ -15,6 +15,7 @@ from kwtool.adapters.mem import MemAdapter
 from kwtool.adapters.samr import SamrAdapter
 from kwtool.adapters.ndrc import NdrcAdapter
 from kwtool.adapters.sta import StaAdapter
+from kwtool.adapters.sta_major_cases import StaMajorCasesAdapter
 from kwtool.adapters.ccdi import CcdiAdapter
 from kwtool.adapters.prosecutor_12309 import Prosecutor12309Adapter
 from kwtool.adapters.wenshu import WenshuAdapter
@@ -42,7 +43,7 @@ def registered_adapters() -> dict[str, SiteAdapter]:
         NerisAdapter(), MofAdapter(), SseAdapter(), SseBondAdapter(), AmacRosterAdapter(), AmacSearchAdapter(),
         SzseAdapter(), BseAdapter(), BaiduAdapter(),
         ShixinAdapter(), ZhixingAdapter(), WenshuAdapter(), RmfyalkAdapter(), MeeAdapter(),
-        MemAdapter(), SamrAdapter(), NdrcAdapter(), StaAdapter(),
+        MemAdapter(), SamrAdapter(), NdrcAdapter(), StaAdapter(), StaMajorCasesAdapter(),
         CcdiAdapter(), Prosecutor12309Adapter(), NafmiiAdapter(), PbocAdapter(),
         CnabsAdapter(), ZhongdengAdapter(),
         MnrAdapter(), MohurdAdapter(), NhcAdapter(), SafeAdapter(),
