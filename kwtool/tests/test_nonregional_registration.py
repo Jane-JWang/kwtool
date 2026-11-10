@@ -4,7 +4,7 @@ from kwtool.adapters import registered_adapters
 def test_new_nonregional_sites_are_selectable_with_print_defaults() -> None:
     adapters = registered_adapters()
     keys = {
-        "wenshu", "mee", "mem", "samr", "ndrc", "sta", "ccdi",
+        "wenshu", "mee", "mem", "samr", "ndrc", "sta", "sta_major_cases", "ccdi",
         "prosecutor_12309", "csrc", "nafmii", "cnabs", "rmfyalk",
     }
     assert keys <= adapters.keys()

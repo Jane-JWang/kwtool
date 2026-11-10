@@ -29,6 +29,7 @@ A semi-automatic tool for web verification.
 | 国家市场监督管理总局 | [www.samr.gov.cn](https://www.samr.gov.cn/) |  |
 | 国家发展改革委 | [www.ndrc.gov.cn](https://www.ndrc.gov.cn/) |  |
 | 国家税务总局 | [www.chinatax.gov.cn](https://www.chinatax.gov.cn/) |  |
+| 注册地国家税务总局全国公布栏（广东、浙江、北京、上海、深圳） | [重大税收违法失信案件信息公布栏](https://www.chinatax.gov.cn/chinatax/c101249/n2020011502/index.html) | 注册地；按省市入口查询重大税收违法失信主体，验证码需在浏览器中完成 |
 | 自然资源部 | [www.mnr.gov.cn](https://www.mnr.gov.cn/) |  |
 | 住房和城乡建设部 | [www.mohurd.gov.cn](https://www.mohurd.gov.cn/) |  |
 | 国家卫生健康委员会 | [www.nhc.gov.cn](https://www.nhc.gov.cn/) |  |
