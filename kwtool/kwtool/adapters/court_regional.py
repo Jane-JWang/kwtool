@@ -4,6 +4,9 @@ from kwtool.adapters.paging_regional import Pager, next_control
 from kwtool.adapters.national_search import _first_visible
 
 
+ANHUI_KEYWORD = ".form_all_search #keyword:visible, #article_content input[name=keyword]:visible"
+
+
 class RegionalCourtAdapter(_RegionalAdapter):
     key = "regional_court"
     display_name = "注册地省级人民法院"
@@ -20,12 +23,17 @@ class RegionalCourtAdapter(_RegionalAdapter):
         "上海市": RegionalSite("上海市高级人民法院", "https://www.hshfy.sh.cn/shfy/web/search_zh.jsp",
             ("www.hshfy.sh.cn",), ("input[name=nr]",), ("button[onclick*='do_search']",),
             r"/shfy/web/search_zh\.jsp", ("nr",), encoding="gbk"),
+        "安徽省": RegionalSite("安徽省高级人民法院（安徽法院网）",
+            "http://ahfy.ahcourt.gov.cn/index.shtml", ("ahfy.ahcourt.gov.cn",),
+            (".form_all_search #keyword",), (".form_all_search #button",),
+            r"/article/essearch\.shtml", ("keyword",)),
     }
     pagers = {
         '广东省': Pager("#list-body .list-item", "#page-list"),
         '浙江省': Pager("#jsearch-result-items .jsearch-result-box", "#pagination"),
         '北京市': Pager(".search_content > ul", ".paginationControl"),
         '上海市': Pager("a.esty_a[href*='xxnr.jsp']", "form[name=pageForm]"),
+        '安徽省': Pager(".search_content > ul", ".paginationControl"),
     }
 
     def _prepare_search(self, context, page, frame, province):
@@ -56,22 +64,36 @@ class RegionalCourtAdapter(_RegionalAdapter):
         return proven
 
     def _before_print(self, page, province, subject):
-        if province == "北京市":
+        if province == "安徽省":
+            fields = page.locator(ANHUI_KEYWORD).all()
+            if not fields:
+                raise RuntimeError("安徽法院网未找到可见的关键词输入框，未保存 PDF")
+            for field in fields:
+                if field.input_value() != subject:
+                    field.fill(subject)
+                if field.input_value() != subject:
+                    raise RuntimeError("安徽法院网搜索栏未能恢复查询内容，未保存 PDF")
+        elif province == "北京市":
             # This POST response clears the visible query field.
             search = _first_visible(page, ("input[name=keyword]",))
             if search is not None:
                 search.fill(subject)
 
     def _turn_page(self, context, page, scope, province, number, signature):
-        if province != "北京市":
+        if province not in ("北京市", "安徽省"):
             return super()._turn_page(context, page, scope, province, number, signature)
-        if next_control(scope, self.pagers[province], number) is None:
+        if province == "安徽省":
+            # The native links expose their target page and repeat above and below the list.
+            if not scope.locator(f'.paginationControl a.page-link[data-page="{number}"]:visible').count():
+                return False
+        elif next_control(scope, self.pagers[province], number) is None:
             return False
         if not signature:
-            raise RuntimeError("北京法院未能识别文章列表，未保存不完整 PDF")
+            raise RuntimeError(f"{self.sites[province].name}未能识别文章列表，未保存不完整 PDF")
         # The site's page-link handler creates a POST containing only page=,
         # dropping keyword=. Include the original subject in that same POST.
-        subject = page.locator("input[name=keyword]").input_value()
+        subject = (page.locator("#article_content input[name=keyword]") if province == "安徽省"
+                   else page.locator("input[name=keyword]")).input_value()
         page.evaluate("""({number, subject}) => {
             const form = document.createElement('form');
             form.method = 'post'; form.action = location.pathname;

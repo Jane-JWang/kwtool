@@ -213,7 +213,7 @@ class _RegionalAdapter(SiteAdapter):
             try:
                 response = page.goto(site.start_url(subject), wait_until="domcontentloaded", timeout=60000)
             except PlaywrightError as exc:
-                if not (site.direct_query and site.url.startswith("http://") and "ERR_BLOCKED_BY_CLIENT" in str(exc)):
+                if not (site.url.startswith("http://") and "ERR_BLOCKED_BY_CLIENT" in str(exc)):
                     raise SiteUnavailable(f"无法打开{site.name}：{exc}") from exc
                 response = None
                 waiting_for_http_confirmation = True

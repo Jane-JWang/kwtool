@@ -7,6 +7,7 @@ import pytest
 
 from kwtool.adapters import registered_adapters
 from kwtool.adapters.base import RunCancelled, RunContext
+from kwtool.adapters.court_regional import ANHUI_KEYWORD
 from kwtool.adapters.search_regional import PROVINCES, query_matches, resolve_province
 from kwtool.subjects import parse_subject
 
@@ -15,7 +16,7 @@ SUBJECT = "中信证券股份有限公司"
 SITES = {key: adapter.sites for key, adapter in registered_adapters().items()
          if key in {"regional_court", "regional_ccdi", "regional_procuratorate", "regional_samr"}}
 RESULT_PATHS = {
-    "regional_court": ("/search/local/208001", "/jrobot/search.do", "/article/essearch.shtml", "/shfy/web/search_zh.jsp"),
+    "regional_court": ("/search/local/208001", "/jrobot/search.do", "/article/essearch.shtml", "/shfy/web/search_zh.jsp", None, "/article/essearch.shtml"),
     "regional_ccdi": ("/search/all/204001", "/allsearch/", "/was5/web/search", "/TrueCMS/searchController/getResult.do", None, "/s"),
     "regional_procuratorate": ("/search/search.shtml", "/jcms/jcms_files/jcms1/web1/site/module/sitesearch/index.jsp", "/search.htm", "/shjcysearch.jspx", None, "/search/search.shtml"),
     "regional_samr": ("/search/all/144", "/api-gateway/jpaas-jsearch-web-server/search", "/so/s", "/kbym/", "/search/", "/site/search/31401332"),
@@ -40,10 +41,13 @@ class Page:
 
     def locator(self, selector):
         web_id = parse_qs(urlparse(self.url).query).get("webId", [""])[0]
-        return SimpleNamespace(inner_text=lambda **kwargs: self.body,
-                               fill=self.fill,
-                               count=lambda: 1, input_value=lambda: web_id if selector == "#webid" else SUBJECT,
-                               select_option=lambda value: self.selected.append(value))
+        locator = SimpleNamespace(inner_text=lambda **kwargs: self.body,
+                                  fill=self.fill,
+                                  count=lambda: 0 if selector.startswith(".paginationControl a.page-link") else 1,
+                                  input_value=lambda: web_id if selector == "#webid" else SUBJECT,
+                                  select_option=lambda value: self.selected.append(value))
+        locator.all = lambda: [locator]
+        return locator
 
     def frame(self, name):
         return self.browser.result
@@ -145,6 +149,7 @@ def test_registration_syntax_and_aliases(value, expected):
 
 
 @pytest.mark.parametrize("key,selector", [
+    ("regional_court", ANHUI_KEYWORD),
     ("regional_ccdi", "#formid #wd"),
     ("regional_procuratorate", ".js_search_input"),
     ("regional_samr", "#search_keywords"),
@@ -154,10 +159,9 @@ def test_anhui_restores_empty_search_field_before_print(tmp_path, monkeypatch, k
     page = run.page if adapter.sites["安徽省"].direct_query else run.browser.result
     field = Page(run.browser)
     original_locator = page.locator
-    page.locator = lambda target: (
-        SimpleNamespace(input_value=lambda: field.query, fill=field.fill)
-        if target == selector else original_locator(target)
-    )
+    search = SimpleNamespace(input_value=lambda: field.query, fill=field.fill)
+    search.all = lambda: [search]
+    page.locator = lambda target: search if target == selector else original_locator(target)
     render_pdf = run.render_pdf
 
     def print_result(result):
