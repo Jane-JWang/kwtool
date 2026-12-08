@@ -7,6 +7,9 @@ class RegionalProcuratorateAdapter(_RegionalAdapter):
     key = "regional_procuratorate"
     display_name = "注册地省级人民检察院"
     sites = {
+        "安徽省": RegionalSite("安徽省人民检察院", "https://www.ah.jcy.gov.cn/",
+            ("www.ah.jcy.gov.cn", "jcysearch.jcrb.com"), ("input[name=searchWord]",),
+            ("form[name=searchform] input[type=image]",), r"/search/search\.shtml", ("searchWord",)),
         "广东省": RegionalSite("广东省人民检察院", "http://www.gd.jcy.gov.cn/",
             ("www.gd.jcy.gov.cn", "jcysearch.jcrb.com"), ("input[name=searchWord]",),
             ("form[name=searchform] input[type=submit]",), r"/search/search\.shtml", ("searchWord",)),
@@ -21,6 +24,7 @@ class RegionalProcuratorateAdapter(_RegionalAdapter):
             r"/shjcysearch\.jspx", ("q",)),
     }
     pagers = {
+        "安徽省": Pager(".js_basic_result_left .item", ".listPager"),
         '广东省': Pager(".js_basic_result_left .item", ".listPager"),
         '浙江省': Pager("a[href*='/art/']", ".digg"),
         '北京市': Pager("#searchList li", "#kkpager"),
@@ -49,7 +53,9 @@ class RegionalProcuratorateAdapter(_RegionalAdapter):
                 and subject in scope.locator("input").evaluate_all("els => els.map(e => e.value)"))
 
     def _before_print(self, page, province, subject):
-        if province == "广东省":
+        if province == "安徽省":
+            self._restore_search_input(page, province, subject, ".js_search_input")
+        elif province == "广东省":
             # The search service replaces the homepage form and clears its
             # field after every navigation. Restore it without resubmitting.
             search = page.locator(".js_search_input")

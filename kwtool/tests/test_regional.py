@@ -16,9 +16,9 @@ SITES = {key: adapter.sites for key, adapter in registered_adapters().items()
          if key in {"regional_court", "regional_ccdi", "regional_procuratorate", "regional_samr"}}
 RESULT_PATHS = {
     "regional_court": ("/search/local/208001", "/jrobot/search.do", "/article/essearch.shtml", "/shfy/web/search_zh.jsp"),
-    "regional_ccdi": ("/search/all/204001", "/allsearch/", "/was5/web/search", "/TrueCMS/searchController/getResult.do"),
-    "regional_procuratorate": ("/search/search.shtml", "/jcms/jcms_files/jcms1/web1/site/module/sitesearch/index.jsp", "/search.htm", "/shjcysearch.jspx"),
-    "regional_samr": ("/search/all/144", "/api-gateway/jpaas-jsearch-web-server/search", "/so/s", "/kbym/", "/search/"),
+    "regional_ccdi": ("/search/all/204001", "/allsearch/", "/was5/web/search", "/TrueCMS/searchController/getResult.do", None, "/s"),
+    "regional_procuratorate": ("/search/search.shtml", "/jcms/jcms_files/jcms1/web1/site/module/sitesearch/index.jsp", "/search.htm", "/shjcysearch.jspx", None, "/search/search.shtml"),
+    "regional_samr": ("/search/all/144", "/api-gateway/jpaas-jsearch-web-server/search", "/so/s", "/kbym/", "/search/", "/site/search/31401332"),
 }
 
 
@@ -116,7 +116,7 @@ def context_for(tmp_path, monkeypatch, key, province, *, body="共找到 0 条�
 
 
 @pytest.mark.parametrize("key,province", [(key, p) for key in SITES for p in SITES[key]])
-def test_all_sixteen_routes_search_name_and_export_results(tmp_path, monkeypatch, key, province):
+def test_registered_routes_search_name_and_export_results(tmp_path, monkeypatch, key, province):
     adapter, run, printed = context_for(tmp_path, monkeypatch, key, province)
     assert adapter.required_kwargs == ("注册地",)
     assert adapter.default_pdf_settings.scale == 0.35
@@ -136,12 +136,53 @@ def test_all_sixteen_routes_search_name_and_export_results(tmp_path, monkeypatch
 
 @pytest.mark.parametrize("value,expected", [(p, p) for p in PROVINCES] + [
     ("广东", "广东省"), ("浙江", "浙江省"), (" 北京 ", "北京市"), ("上海", "上海市"),
-    ("深圳", "深圳市"),
+    ("深圳", "深圳市"), ("安徽", "安徽省"),
 ])
 def test_registration_syntax_and_aliases(value, expected):
     name, kwargs = parse_subject(f"{SUBJECT}[注册地:{value}]")
     assert name == SUBJECT
     assert resolve_province(kwargs["注册地"]) == expected
+
+
+@pytest.mark.parametrize("key,selector", [
+    ("regional_ccdi", "#formid #wd"),
+    ("regional_procuratorate", ".js_search_input"),
+    ("regional_samr", "#search_keywords"),
+])
+def test_anhui_restores_empty_search_field_before_print(tmp_path, monkeypatch, key, selector):
+    adapter, run, printed = context_for(tmp_path, monkeypatch, key, "安徽省")
+    page = run.page if adapter.sites["安徽省"].direct_query else run.browser.result
+    field = Page(run.browser)
+    original_locator = page.locator
+    page.locator = lambda target: (
+        SimpleNamespace(input_value=lambda: field.query, fill=field.fill)
+        if target == selector else original_locator(target)
+    )
+    render_pdf = run.render_pdf
+
+    def print_result(result):
+        assert result is page
+        assert field.query == SUBJECT
+        return render_pdf(result)
+
+    run.render_pdf = print_result
+    adapter.run_one(run, SUBJECT)
+    assert field.filled == [SUBJECT]
+    assert printed == [page]
+
+
+def test_anhui_samr_clicks_only_the_requested_page(tmp_path, monkeypatch):
+    adapter, run, _ = context_for(tmp_path, monkeypatch, "regional_samr", "安徽省")
+    page = run.page
+    page.content = lambda: '<script>Ls.pagination("#page_new", callback, {pageCount: 5})</script>'
+    clicked = []
+    page.locator = lambda selector: SimpleNamespace(
+        first=SimpleNamespace(click=lambda: clicked.append(selector)),
+    )
+
+    assert adapter._turn_page(run, page, page, "安徽省", 2, ("Article",))
+    assert not adapter._turn_page(run, page, page, "安徽省", 6, ("Article",))
+    assert clicked == ['#page_new a[paged="2"]:visible']
 
 
 @pytest.mark.parametrize("province", ["", "福建省", "广东省深圳市", "未知"])

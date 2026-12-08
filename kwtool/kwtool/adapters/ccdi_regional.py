@@ -9,6 +9,9 @@ class RegionalCcdiAdapter(_RegionalAdapter):
     key = "regional_ccdi"
     display_name = "注册地省级纪委监委"
     sites = {
+        "安徽省": RegionalSite("安徽省纪委监委（安徽纪检监察网）",
+            "http://www.ahjjjc.gov.cn/s", ("www.ahjjjc.gov.cn",), (), (),
+            r"/s", ("wd",), direct_query="wd"),
         "广东省": RegionalSite("广东省纪委监委（南粤清风网）", "https://www.gdjct.gd.gov.cn/",
             ("www.gdjct.gd.gov.cn", "gddqsearch.southcn.com"), ("#txtKey",),
             ("#searchForm button[type=submit]",), r"/search/(?:all|local)/204001", ("keywords",)),
@@ -23,6 +26,7 @@ class RegionalCcdiAdapter(_RegionalAdapter):
             r"/TrueCMS/searchController/getResult\.do", ("query",)),
     }
     pagers = {
+        "安徽省": Pager(".child_page h3 a[href^='/p/']", "#pages"),
         '广东省': Pager("#list-body .list-item", "#page-list"),
         '浙江省': Pager(".news-item", "#page"),
         '北京市': Pager(".news_list li", ".page"),
@@ -34,7 +38,9 @@ class RegionalCcdiAdapter(_RegionalAdapter):
             frame.locator("#sxt").select_option("content")
 
     def _before_print(self, page, province, subject):
-        if province == "北京市":
+        if province == "安徽省":
+            self._restore_search_input(page, province, subject, "#formid #wd")
+        elif province == "北京市":
             # Each result navigation reloads the header iframe with an empty
             # search box. Restore it on every page without submitting again.
             search = page.frame_locator("iframe[src*='index_314.html']").locator("input[name=searchword]")
