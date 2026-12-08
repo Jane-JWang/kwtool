@@ -17,8 +17,8 @@ from kwtool.models import FieldSpec, PdfSettings
 from kwtool.output import save_pdf_bytes
 
 
-PROVINCES = ("广东省", "浙江省", "北京市", "上海市", "深圳市")
-ALIASES = dict(zip(("广东", "浙江", "北京", "上海", "深圳"), PROVINCES))
+PROVINCES = ("广东省", "浙江省", "北京市", "上海市", "深圳市", "安徽省")
+ALIASES = {province[:-1]: province for province in PROVINCES}
 
 
 @dataclass(frozen=True)
@@ -154,6 +154,13 @@ class _RegionalAdapter(SiteAdapter):
     def _before_print(self, page, province, subject):
         pass
 
+    def _restore_search_input(self, page, province, subject, selector):
+        field = page.locator(selector)
+        if field.input_value() != subject:
+            field.fill(subject)
+        if field.input_value() != subject:
+            raise RuntimeError(f"{self.sites[province].name}搜索栏未能恢复查询内容，未保存 PDF")
+
     def _turn_page(self, context, page, scope, province, number, signature):
         control = next_control(scope, self.pagers[province], number)
         if control is None:
@@ -202,13 +209,18 @@ class _RegionalAdapter(SiteAdapter):
         context.browser.on("requestfinished", on_request_done)
         context.browser.on("requestfailed", on_request_done)
         try:
+            waiting_for_http_confirmation = False
             try:
                 response = page.goto(site.start_url(subject), wait_until="domcontentloaded", timeout=60000)
             except PlaywrightError as exc:
-                raise SiteUnavailable(f"无法打开{site.name}：{exc}") from exc
+                if not (site.url.startswith("http://") and "ERR_BLOCKED_BY_CLIENT" in str(exc)):
+                    raise SiteUnavailable(f"无法打开{site.name}：{exc}") from exc
+                response = None
+                waiting_for_http_confirmation = True
+                context.report_status(f"如 Chrome 显示不安全提示，请手动点击 Continue to site，继续检索{site.name}")
             if response is not None and response.status >= 400:
                 raise SiteUnavailable(f"{site.name}返回 HTTP {response.status}")
-            if not _allowed(page.url, site.hosts):
+            if not waiting_for_http_confirmation and not _allowed(page.url, site.hosts):
                 raise SiteUnavailable(f"{site.name}跳转至非预期网站：{page.url}")
 
             self._select_scope(context, page, site, subject)
